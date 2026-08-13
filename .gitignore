@@ -1,0 +1,23 @@
+# Your prep is yours — never commit case files, cut cards, or the card library.
+examples/*.docx
+examples/**/*.docx
+data/
+output/
+*.docx
+
+# Third-party instructional material
+data/how-to-cut-a-card.docx
+
+# Environment
+.venv/
+.env
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# macOS / editor junk
+.DS_Store
+._*
+~$*
+.idea/
+.vscode/

@@ -1,0 +1,381 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>pfcut</title>
+<style>
+  :root{
+    --bg:#0f1115; --panel:#161920; --panel2:#1c2029; --line:#272c37;
+    --ink:#e6e9ef; --dim:#8b93a5; --faint:#5b6273;
+    --accent:#4da3ff; --ok:#3fb950; --warn:#d29922; --bad:#f85149;
+    --cyan:#00d3d3;
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,monospace;
+    --sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 var(--sans)}
+  button,input,select,textarea{font:inherit;color:inherit}
+
+  header{display:flex;align-items:center;gap:18px;padding:10px 18px;
+    border-bottom:1px solid var(--line);background:var(--panel);flex-wrap:wrap}
+  .logo{font:600 15px var(--mono);letter-spacing:.5px}
+  .logo b{color:var(--accent)}
+  .chip{font:11px/1 var(--mono);padding:5px 9px;border:1px solid var(--line);
+    border-radius:99px;color:var(--dim);white-space:nowrap}
+  .chip.ok{color:var(--ok);border-color:#1c3b25}
+  .chip.bad{color:var(--bad);border-color:#4a1f1f}
+  .grow{flex:1}
+
+  main{display:grid;grid-template-columns:minmax(320px,380px) 1fr;height:calc(100vh - 47px)}
+  @media(max-width:860px){main{grid-template-columns:1fr;height:auto}}
+
+  aside{border-right:1px solid var(--line);background:var(--panel);
+    overflow-y:auto;padding:0 0 40px}
+  .tabs{display:flex;border-bottom:1px solid var(--line);position:sticky;top:0;
+    background:var(--panel);z-index:2}
+  .tabs button{flex:1;background:none;border:0;border-bottom:2px solid transparent;
+    padding:11px 4px;color:var(--dim);cursor:pointer;font-size:12.5px}
+  .tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--accent)}
+  .tabs button:hover{color:var(--ink)}
+
+  form{padding:16px;display:none;flex-direction:column;gap:13px}
+  form.on{display:flex}
+  label{display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--dim)}
+  input,select,textarea{background:var(--bg);border:1px solid var(--line);
+    border-radius:6px;padding:8px 10px;font-size:13px;width:100%}
+  input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent)}
+  textarea{min-height:150px;font:12.5px/1.6 var(--mono);resize:vertical}
+  .row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .hint{font-size:11px;color:var(--faint);line-height:1.5}
+  .check{flex-direction:row;align-items:center;gap:8px;color:var(--ink);font-size:13px}
+  .check input{width:auto}
+  .go{background:var(--accent);color:#04121f;border:0;border-radius:6px;
+    padding:11px;font-weight:600;cursor:pointer}
+  .go:disabled{opacity:.5;cursor:not-allowed}
+  .go.busy{background:var(--warn)}
+
+  section.out{overflow-y:auto;padding:18px 22px 60px}
+  .bar{display:flex;align-items:center;gap:12px;margin-bottom:14px;flex-wrap:wrap}
+  .dl{background:var(--panel2);border:1px solid var(--line);color:var(--ink);
+    padding:7px 13px;border-radius:6px;text-decoration:none;font-size:12.5px}
+  .dl:hover{border-color:var(--accent)}
+
+  pre.log{background:#0a0c10;border:1px solid var(--line);border-radius:8px;
+    padding:12px 14px;font:12px/1.65 var(--mono);color:var(--dim);
+    max-height:230px;overflow:auto;white-space:pre-wrap;margin:0 0 18px}
+  pre.log:empty{display:none}
+  .log .g{color:var(--ok)} .log .y{color:var(--warn)} .log .r{color:var(--bad)}
+
+  /* --- the card preview: mirrors the .docx --- */
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;
+    padding:16px 18px;margin-bottom:16px}
+  .tag{font-weight:700;font-size:15px;margin:0 0 7px}
+  .cite{font-size:12px;margin:0 0 12px;color:var(--dim)}
+  .cite b{color:var(--ink);background:rgba(0,211,211,.22);padding:1px 4px;border-radius:3px}
+  .cite a{color:var(--faint)}
+  .body{border-top:1px solid var(--line);padding-top:11px}
+  .body p{margin:0 0 8px}
+  /* unmarked text is shrunk, never deleted — same as the doc */
+  .body{font-size:10.5px;line-height:1.6;color:var(--faint)}
+  .u{font-size:14px;font-weight:600;text-decoration:underline;color:var(--ink)}
+  .h{font-size:14px;font-weight:700;text-decoration:underline;
+    background:rgba(0,211,211,.28);color:#eafeff;border-radius:2px;padding:0 1px}
+
+  .meta{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;
+    border-top:1px solid var(--line);padding-top:11px}
+  .m{font:11px/1 var(--mono);color:var(--dim);background:var(--panel2);
+    border:1px solid var(--line);border-radius:5px;padding:5px 8px}
+  .m.warn{color:var(--warn);border-color:#3d3115}
+  .m.bad{color:var(--bad);border-color:#4a1f1f}
+  .reads{margin-top:11px;font-size:12.5px;color:var(--dim);
+    border-left:2px solid var(--cyan);padding-left:10px}
+  .reads span{color:#cdeff0}
+
+  .empty{color:var(--faint);text-align:center;padding:70px 20px;font-size:13px}
+  h3{font-size:13px;color:var(--dim);margin:22px 0 10px;font-weight:600;
+    text-transform:uppercase;letter-spacing:.6px}
+  .cont{background:var(--panel);border:1px solid var(--line);border-radius:10px;
+    padding:14px 16px;margin-bottom:12px}
+  .cont h4{margin:0 0 8px;font-size:14px}
+  .cont dt{font:11px/1 var(--mono);color:var(--accent);margin-top:9px}
+  .cont dd{margin:3px 0 0;font-size:13px;color:var(--dim)}
+  .notes{white-space:pre-wrap;font-size:12.5px;color:var(--warn);
+    background:rgba(210,153,34,.07);border:1px solid #3d3115;
+    border-radius:8px;padding:12px 14px}
+</style>
+</head>
+<body>
+
+<header>
+  <span class="logo"><b>pf</b>cut</span>
+  <span class="chip" id="backend">…</span>
+  <span class="chip" id="profile">…</span>
+  <span class="chip" id="library">…</span>
+  <span class="grow"></span>
+  <span class="chip" id="norms"></span>
+</header>
+
+<main>
+  <aside>
+    <div class="tabs" role="tablist">
+      <button role="tab" data-tab="cut" aria-selected="true">Claim</button>
+      <button role="tab" data-tab="card" aria-selected="false">URL</button>
+      <button role="tab" data-tab="format" aria-selected="false">Manual</button>
+      <button role="tab" data-tab="case" aria-selected="false">Case</button>
+      <button role="tab" data-tab="lib" aria-selected="false">Library</button>
+    </div>
+
+    <form id="f-cut" class="on">
+      <label>Claim to prove
+        <textarea name="claim" style="min-height:74px" required
+          placeholder="Sports betting advertising increases problem gambling among young men"></textarea></label>
+      <label>Topic / resolution
+        <input name="topic" placeholder="Resolved: The FTC should regulate sports betting"></label>
+      <div class="row">
+        <label>Side<select name="side">
+          <option value="pro">pro</option><option value="con">con</option>
+          <option value="neutral" selected>neutral</option></select></label>
+        <label>Cards<input name="n" type="number" value="3" min="1" max="8"></label>
+      </div>
+      <label>Only sources since<input name="since" type="number" placeholder="2022"></label>
+      <label class="check"><input type="checkbox" name="reuse" checked> Reuse matching library cards</label>
+      <button class="go">Research &amp; cut</button>
+      <p class="hint">Searches the web and academic indexes, reads each source in full,
+        then cuts. A few minutes.</p>
+    </form>
+
+    <form id="f-card">
+      <label>Source URL
+        <input name="url" required placeholder="https://www.nber.org/…/w31161.pdf"></label>
+      <label>Claim the card must prove
+        <textarea name="claim" style="min-height:64px" required></textarea></label>
+      <label>Topic<input name="topic"></label>
+      <label>Side<select name="side">
+        <option value="pro">pro</option><option value="con">con</option>
+        <option value="neutral" selected>neutral</option></select></label>
+      <button class="go">Cut from this source</button>
+      <p class="hint">arXiv, NBER and most think tanks work. CBO, GAO, BLS and the big
+        journal hosts block automated access — use Manual for those.</p>
+    </form>
+
+    <form id="f-format">
+      <label>Marked-up text
+        <textarea name="marked" required
+placeholder="[[Underline important context, and put <<the words you read aloud>> in angle brackets]]. Unmarked text stays in the doc at 8pt."></textarea></label>
+      <label>Tag<input name="tag" required placeholder="Betting participation has exploded"></label>
+      <div class="row">
+        <label>Author surname<input name="author"></label>
+        <label>Year<input name="year" placeholder="2025"></label>
+      </div>
+      <label>Qualifications<input name="quals" placeholder="Professor of Economics, MIT"></label>
+      <div class="row">
+        <label>Outlet<input name="outlet"></label>
+        <label>Date<input name="date" placeholder="3-14-2025"></label>
+      </div>
+      <label>Title<input name="title"></label>
+      <label>Source URL<input name="url" placeholder="used to verify your text is verbatim"></label>
+      <div class="row">
+        <label>Topic<input name="topic"></label>
+        <label>Side<select name="side">
+          <option value="pro">pro</option><option value="con">con</option>
+          <option value="neutral" selected>neutral</option></select></label>
+      </div>
+      <label class="check"><input type="checkbox" name="verify" checked> Check text against the live source</label>
+      <button class="go">Format card</button>
+      <p class="hint">No model calls — free and instant. This is the path for paywalled
+        or bot-blocked sources.</p>
+    </form>
+
+    <form id="f-case">
+      <label>Resolution
+        <textarea name="topic" style="min-height:74px" required
+          placeholder="Resolved: The FTC should establish a federal regulatory framework for sports betting"></textarea></label>
+      <label>Side<select name="side">
+        <option value="pro" selected>pro</option><option value="con">con</option></select></label>
+      <div class="row">
+        <label>Contentions<input name="contentions" type="number" value="2" min="1" max="4"></label>
+        <label>Cards / claim<input name="cards_per_claim" type="number" value="2" min="1" max="4"></label>
+      </div>
+      <label>Only sources since<input name="since" type="number" placeholder="2022"></label>
+      <button class="go">Build case</button>
+      <p class="hint">Plans contentions, researches every claim, then assembles.
+        20–40 minutes and a lot of tokens — try Claim first.</p>
+    </form>
+
+    <form id="f-lib">
+      <label>Search your cards<input name="q" placeholder="grid inertia"></label>
+      <div class="row">
+        <label>Topic<input name="topic"></label>
+        <label>Side<select name="side"><option value="">any</option>
+          <option value="pro">pro</option><option value="con">con</option></select></label>
+      </div>
+      <button class="go">Search</button>
+      <p class="hint">Everything ever cut. The orchestrator checks here before
+        researching anything new.</p>
+    </form>
+  </aside>
+
+  <section class="out">
+    <div class="bar" id="bar"></div>
+    <pre class="log" id="log"></pre>
+    <div id="results"><div class="empty">Pick an action on the left.</div></div>
+  </section>
+</main>
+
+<script>
+const $ = s => document.querySelector(s);
+const el = (t, c, x) => { const n = document.createElement(t); if (c) n.className = c;
+  if (x !== undefined) n.textContent = x; return n; };
+const pct = v => (v * 100).toFixed(0) + '%';
+let NORMS = { underline: .24, highlight: .10 };
+
+/* ---- tabs ---- */
+document.querySelectorAll('[role=tab]').forEach(b => b.onclick = () => {
+  document.querySelectorAll('[role=tab]').forEach(x => x.setAttribute('aria-selected', x === b));
+  document.querySelectorAll('form').forEach(f => f.classList.toggle('on', f.id === 'f-' + b.dataset.tab));
+});
+
+/* ---- status ---- */
+fetch('/api/status').then(r => r.json()).then(s => {
+  const b = $('#backend');
+  b.textContent = s.backend === 'cli' ? 'claude CLI · no API key'
+                : s.backend === 'api' ? 'Anthropic API' : 'no backend';
+  b.className = 'chip ' + (s.backend ? 'ok' : 'bad');
+  $('#profile').textContent = `style: ${s.profile.cards} cards / ${s.profile.files} files`;
+  $('#library').textContent = `library: ${s.library}`;
+  NORMS = { underline: s.profile.underline, highlight: s.profile.highlight };
+  $('#norms').textContent =
+    `house norm — underline ${pct(NORMS.underline)} · highlight ${pct(NORMS.highlight)}`;
+});
+
+/* ---- form submit ---- */
+const ENDPOINT = { cut: '/api/cut', card: '/api/card', format: '/api/format', case: '/api/case' };
+document.querySelectorAll('form').forEach(form => form.onsubmit = async ev => {
+  ev.preventDefault();
+  const kind = form.id.slice(2);
+  const fd = Object.fromEntries(new FormData(form).entries());
+  form.querySelectorAll('input[type=checkbox]').forEach(c => fd[c.name] = c.checked);
+  ['n', 'contentions', 'cards_per_claim'].forEach(k => { if (fd[k]) fd[k] = +fd[k]; });
+  fd.since = fd.since ? +fd.since : null;
+
+  if (kind === 'lib') {
+    const p = new URLSearchParams({ q: fd.q || '', topic: fd.topic || '', side: fd.side || '' });
+    setBusy(form, true); $('#log').textContent = '';
+    const d = await (await fetch('/api/cards?' + p)).json();
+    setBusy(form, false);
+    render({ cards: d.cards });
+    return;
+  }
+
+  setBusy(form, true);
+  $('#log').textContent = ''; $('#bar').innerHTML = '';
+  $('#results').innerHTML = '<div class="empty">Working…</div>';
+  const { jobId } = await (await fetch(ENDPOINT[kind], {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(fd)
+  })).json();
+
+  const es = new EventSource(`/api/jobs/${jobId}/events`);
+  es.onmessage = m => {
+    const d = JSON.parse(m.data);
+    if (d.type === 'log') logLine(d.line);
+    if (d.type === 'done') { es.close(); setBusy(form, false); render(d.result || {}); }
+  };
+  es.onerror = () => { es.close(); setBusy(form, false); };
+});
+
+function setBusy(form, on) {
+  const b = form.querySelector('.go');
+  b.disabled = on; b.classList.toggle('busy', on);
+  b.dataset.label = b.dataset.label || b.textContent;
+  b.textContent = on ? 'Working…' : b.dataset.label;
+}
+
+function logLine(line) {
+  const cls = /^\s*[!]{1,2}/.test(line) ? 'r' : /^\s*[~-]/.test(line) ? 'y'
+            : /^\s*[✓♻]/.test(line) ? 'g' : '';
+  const n = el('span', cls, line + '\n');
+  $('#log').appendChild(n);
+  $('#log').scrollTop = $('#log').scrollHeight;
+}
+
+/* ---- results ---- */
+function render(res) {
+  const out = $('#results'); out.innerHTML = ''; $('#bar').innerHTML = '';
+  if (res.error) { out.appendChild(el('div', 'empty', res.error)); return; }
+  const cards = res.cards || [];
+
+  if (res.download) {
+    const a = el('a', 'dl', '⤓  ' + res.download);
+    a.href = '/api/download/' + encodeURIComponent(res.download);
+    $('#bar').appendChild(a);
+  }
+  if (cards.length) $('#bar').appendChild(el('span', 'chip', `${cards.length} card(s)`));
+
+  if (res.case) {
+    if (res.case.framework) {
+      out.appendChild(el('h3', null, 'Framework'));
+      out.appendChild(el('div', 'cont', res.case.framework));
+    }
+    out.appendChild(el('h3', null, 'Contentions'));
+    res.case.contentions.forEach((c, i) => {
+      const box = el('div', 'cont');
+      box.appendChild(el('h4', null, `${i + 1}. ${c.title}`));
+      const dl = el('dl');
+      [['U', c.uniqueness], ['LINK', c.link], ['INT', c.internalLink], ['IMPACT', c.impact]]
+        .forEach(([k, v]) => { if (v) { dl.appendChild(el('dt', null, k)); dl.appendChild(el('dd', null, v)); } });
+      box.appendChild(dl);
+      out.appendChild(box);
+    });
+    if (res.case.notes) {
+      out.appendChild(el('h3', null, 'Gaps & notes'));
+      out.appendChild(el('div', 'notes', res.case.notes));
+    }
+    out.appendChild(el('h3', null, 'Cards'));
+  }
+
+  if (!cards.length) { out.appendChild(el('div', 'empty', 'No cards.')); return; }
+  cards.forEach(c => out.appendChild(cardEl(c)));
+}
+
+function cardEl(c) {
+  const box = el('div', 'card');
+  box.appendChild(el('p', 'tag', c.tag));
+
+  const cite = el('p', 'cite');
+  cite.appendChild(el('b', null, c.shortCite));
+  cite.appendChild(document.createTextNode(' ' + c.detail));
+  box.appendChild(cite);
+
+  const body = el('div', 'body');
+  c.paragraphs.forEach(par => {
+    const p = el('p');
+    par.forEach(seg => p.appendChild(el('span', seg.h ? 'h' : seg.u ? 'u' : '', seg.text)));
+    body.appendChild(p);
+  });
+  box.appendChild(body);
+
+  if (c.reads) {
+    const r = el('div', 'reads');
+    r.appendChild(document.createTextNode('reads aloud: '));
+    r.appendChild(el('span', null, c.reads));
+    box.appendChild(r);
+  }
+
+  const meta = el('div', 'meta');
+  const off = (v, target) => Math.abs(v - target) > target * 1.6 ? 'm warn' : 'm';
+  meta.appendChild(el('span', 'm', c.words + ' words'));
+  meta.appendChild(el('span', off(c.underlineRatio, NORMS.underline),
+    `underline ${pct(c.underlineRatio)} · norm ${pct(NORMS.underline)}`));
+  meta.appendChild(el('span', off(c.highlightRatio, NORMS.highlight),
+    `highlight ${pct(c.highlightRatio)} · norm ${pct(NORMS.highlight)}`));
+  if (c.strength) meta.appendChild(el('span', 'm', 'strength ' + c.strength.toFixed(2)));
+  meta.appendChild(el('span', c.tier <= 2 ? 'm' : 'm warn', 'tier ' + c.tier));
+  if (c.unmatched && c.unmatched.length)
+    meta.appendChild(el('span', 'm bad', c.unmatched.length + ' fragment(s) dropped'));
+  box.appendChild(meta);
+  return box;
+}
+</script>
+</body>
+</html>
