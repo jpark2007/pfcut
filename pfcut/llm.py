@@ -34,6 +34,16 @@ def client():
     return _client
 
 
+# Adaptive thinking and `output_config.effort` are not universal. Haiku 4.5 and
+# the older 4.0/4.1 models reject both with a 400, and the CLI backend ignores
+# them entirely — so the mismatch only ever surfaces on the API path.
+_NO_ADAPTIVE_OR_EFFORT = ("haiku", "opus-4-0", "opus-4-1", "sonnet-4-0", "sonnet-4-5")
+
+
+def _supports_adaptive(model: str) -> bool:
+    return not any(m in model for m in _NO_ADAPTIVE_OR_EFFORT)
+
+
 def _schema_of(model: Type[BaseModel]) -> dict[str, Any]:
     """Pydantic -> a JSON Schema the structured-output validator accepts."""
     schema = model.model_json_schema()
@@ -80,20 +90,22 @@ def structured(
         )
 
     messages = [{"role": "user", "content": user}] if isinstance(user, str) else user
+    output_config: dict[str, Any] = {
+        "format": {"type": "json_schema", "schema": _schema_of(schema)}
+    }
     kwargs: dict[str, Any] = {
         "model": model,
         "max_tokens": max_tokens,
         "system": [{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}],
         "messages": messages,
-        "output_config": {
-            "effort": effort,
-            "format": {"type": "json_schema", "schema": _schema_of(schema)},
-        },
+        "output_config": output_config,
     }
-    if thinking:
-        kwargs["thinking"] = {"type": "adaptive"}
+    if _supports_adaptive(model):
+        output_config["effort"] = effort
+        if thinking:
+            kwargs["thinking"] = {"type": "adaptive"}
 
-    resp = _with_retry(lambda: client().messages.create(**kwargs))
+    resp = _with_retry(lambda: _send(**kwargs))
     if resp.stop_reason == "refusal":
         raise RuntimeError(f"Model declined: {getattr(resp.stop_details, 'category', None)}")
     text = next((b.text for b in resp.content if b.type == "text"), "")
@@ -133,18 +145,21 @@ def with_web(
     if allowed_domains:
         search_tool["allowed_domains"] = list(allowed_domains)
     tools = [search_tool, {"type": "web_fetch_20260209", "name": "web_fetch", "max_uses": max_searches}]
+    extra: dict[str, Any] = (
+        {"thinking": {"type": "adaptive"}, "output_config": {"effort": effort}}
+        if _supports_adaptive(model) else {}
+    )
 
     messages: list[dict[str, Any]] = [{"role": "user", "content": user}]
     for _ in range(6):  # bounded pause_turn resumption
         resp = _with_retry(
-            lambda: client().messages.create(
+            lambda: _send(
                 model=model,
                 max_tokens=max_tokens,
                 system=system,
                 messages=messages,
                 tools=tools,
-                thinking={"type": "adaptive"},
-                output_config={"effort": effort},
+                **extra,
             )
         )
         if resp.stop_reason == "refusal":
@@ -170,6 +185,18 @@ def with_web(
         max_tokens=max_tokens,
         thinking=False,
     )
+
+
+def _send(**kwargs: Any):
+    """Issue one request, streaming so long generations don't hit the HTTP timeout.
+
+    The SDK refuses a non-streaming call whose `max_tokens` could take over ten
+    minutes — which the cutter's 32k budget does. Streaming and collecting with
+    `get_final_message()` gives the same object back with timeout protection, so
+    we simply always stream.
+    """
+    with client().messages.stream(**kwargs) as stream:
+        return stream.get_final_message()
 
 
 def _flatten(messages: list[dict[str, Any]]) -> str:

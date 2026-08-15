@@ -422,3 +422,40 @@ def test_repeated_page_furniture_is_removed_but_prose_is_not():
     assert removed > 0
     assert "Journal of Grid Studies" not in out
     assert "Unique sentence number 3 here." in out
+
+
+# --- model capability routing ------------------------------------------------
+def test_adaptive_thinking_only_sent_to_models_that_accept_it():
+    """Haiku 4.5 and 4.0/4.1 reject adaptive thinking and `effort` with a 400.
+
+    The CLI backend ignores both, so a mismatch here is invisible until someone
+    sets an API key — which is exactly how it shipped broken the first time.
+    """
+    from pfcut.llm import _supports_adaptive
+
+    for m in ("claude-opus-5", "claude-sonnet-5", "claude-opus-4-8", "claude-sonnet-4-6"):
+        assert _supports_adaptive(m), m
+    for m in ("claude-haiku-4-5", "claude-opus-4-1", "claude-sonnet-4-5", "claude-sonnet-4-0"):
+        assert not _supports_adaptive(m), m
+
+
+def test_every_routed_model_has_a_capability_verdict():
+    from pfcut.config import Models
+    from pfcut.llm import _supports_adaptive
+
+    for role in ("ORCHESTRATOR", "SOURCE", "RESEARCH", "CUTTER", "SYNTHESIS", "TRIAGE"):
+        assert isinstance(_supports_adaptive(getattr(Models, role)), bool)
+
+
+def test_env_file_is_read_before_backend_selection(tmp_path, monkeypatch):
+    """A key in .env must not be silently ignored in favour of the CLI."""
+    import importlib
+
+    monkeypatch.delenv("PFCUT_BACKEND", raising=False)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-api03-" + "x" * 40)
+    import pfcut.backends as b
+    b = importlib.reload(b)
+    assert b.has_api_key()
+    assert b.choose() == "api"
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    importlib.reload(b)

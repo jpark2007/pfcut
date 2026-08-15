@@ -14,9 +14,19 @@ from __future__ import annotations
 import os
 import shutil
 
+from dotenv import load_dotenv
+
 from . import cli_backend
 
-_FORCED = (os.getenv("PFCUT_BACKEND") or "").strip().lower()
+# Load .env here rather than relying on config.py having been imported first.
+# Backend selection is often the very first thing that runs, and a key sitting
+# unread in .env would silently route everything to the CLI while reporting
+# "no API key" — wrong backend, no error.
+load_dotenv()
+
+
+def _forced() -> str:
+    return (os.getenv("PFCUT_BACKEND") or "").strip().lower()
 
 
 def has_api_key() -> bool:
@@ -28,10 +38,11 @@ def has_cli() -> bool:
 
 
 def choose() -> str:
-    if _FORCED in ("api", "cli"):
-        return _FORCED
-    if _FORCED:
-        raise RuntimeError(f"PFCUT_BACKEND must be 'api' or 'cli', got {_FORCED!r}")
+    forced = _forced()
+    if forced in ("api", "cli"):
+        return forced
+    if forced:
+        raise RuntimeError(f"PFCUT_BACKEND must be 'api' or 'cli', got {forced!r}")
     if has_api_key():
         return "api"
     if has_cli():
